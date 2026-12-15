@@ -80,3 +80,4 @@ cp app.db backups/app-$(date +%Y%m%d).db
 - `attempt.html`: вывод балла через `textContent` вместо `innerHTML`, показ ошибки сервера.
 
 Проверено: `py -m py_compile` всех модулей, наличие всех используемых шаблонов, баланс Jinja-блоков, новые SQL-запросы прогнаны на схеме `app.db` (in-memory и реальная схема).
+КОПИРУЕМ ПРОЕКТ Теперь проект можно открыть в браузере по ссылке и клонировать на другой машине (`git clone https://github.com/angel251005busines-arch/edu-platform.git`), а `app.db` и `venv/` создаются на месте по инструкции из README.
