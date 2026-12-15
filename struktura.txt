@@ -1,0 +1,13 @@
+edu/
+├── app.py
+├── db.py
+├── auth.py
+├── seed.py
+├── requirements.txt
+├── README.md
+├── templates/
+│   ├── base.html
+│   ├── login.html
+│   └── home.html
+└── static/
+    └── style.css

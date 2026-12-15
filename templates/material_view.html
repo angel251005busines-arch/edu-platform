@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ material.title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ material.title }}</h1>
+    <a href="/materials" class="btn-small">← К списку</a>
+</div>
+<p class="muted">
+    Автор: {{ material.author_name or '—' }} ·
+    {{ material.created_at[:16] }}
+</p>
+
+<div class="material-frame">
+    <iframe srcdoc="{{ material.html_content }}"
+            sandbox="allow-scripts allow-same-origin"
+            title="{{ material.title }}"></iframe>
+</div>
+{% endblock %}

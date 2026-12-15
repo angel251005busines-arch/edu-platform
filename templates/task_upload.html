@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Загрузка задания{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Загрузить задание</h1>
+    <a href="/tasks" class="btn-small">← К списку</a>
+</div>
+
+{% if error %}
+<div class="error">{{ error }}</div>
+{% endif %}
+
+<form method="post" action="/teacher/tasks/upload" enctype="multipart/form-data" class="form">
+    <label>Название задания
+        <input type="text" name="title" required maxlength="200">
+    </label>
+    <label>Максимальный балл
+        <input type="number" name="max_score" required min="1" max="100" value="10">
+    </label>
+    <label>HTML-файл (макс. 2 МБ, UTF-8)
+        <input type="file" name="file" accept=".html,.htm" required>
+    </label>
+    <button type="submit" class="btn">Загрузить</button>
+</form>
+{% endblock %}

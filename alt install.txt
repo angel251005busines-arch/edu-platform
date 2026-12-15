@@ -1,0 +1,88 @@
+Подготовка системы и установка зависимостей
+Сначала обнови список пакетов и установи необходимые компоненты. В ALT Linux используется пакетный менеджер apt (как в Debian), но пакеты называются по-другому.
+
+Выполни в терминале (понадобятся права root, поэтому используй su - или sudo):
+
+bash
+# Обновление списка пакетов
+sudo apt-get update
+
+# Установка Python 3, pip и venv
+# В ALT Linux пакет для venv обычно называется python3-venv или входит в python3
+
+sudo apt-get install python3 python3-pip python3-venv
+
+Примечание: Если python3-venv не найдется, попробуй apt-get install python3-module-venv или просто python3 — часто venv уже включен в стандартный пакет .
+
+2. Копирование проекта и создание окружения
+Предположим, ты скопировал папку edu в домашнюю директорию пользователя (например, /home/angel/edu).
+
+bash
+# Перейди в папку проекта
+cd ~/edu
+
+# Создай виртуальное окружение (venv)
+python3 -m venv venv
+
+# Активируй его
+source venv/bin/activate
+После активации в начале строки появится (venv), как и на Ubuntu .
+
+3. Установка зависимостей
+Теперь установи пакеты из твоего requirements.txt. Если интернет на сервере работает нормально, проблем быть не должно.
+
+bash
+pip install --upgrade pip
+pip install -r requirements.txt
+Если pip install вдруг выдаст ошибку прав (Permission denied), убедись, что ты находишься в активированном venv (должно быть (venv) в приглашении).
+
+4. Первый запуск и проверка
+Запусти сервер так же, как и раньше, но проверь, что он слушает все интерфейсы:
+
+bash
+# Создай БД и учителя (если база не скопирована)
+python seed.py
+
+# Запуск для проверки
+uvicorn app:app --host 0.0.0.0 --port 8001
+Открой в браузере http://<IP-ALT-сервера>:8001. Если страница логина открылась — всё отлично.
+
+5. Автозапуск (systemd) — важно для школы
+Чтобы платформа работала после перезагрузки сервера, создай службу systemd. В ALT Linux это делается стандартно .
+
+Создай файл службы:
+
+bash
+sudo nano /etc/systemd/system/edu.service
+Вставь туда (замени angel на своего пользователя, если он другой, и путь к проекту):
+
+ini
+[Unit]
+Description=Edu Platform
+After=network.target
+
+[Service]
+User=angel
+WorkingDirectory=/home/angel/edu
+ExecStart=/home/angel/edu/venv/bin/uvicorn app:app --host 0.0.0.0 --port 8001
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+Активируй и запусти:
+
+bash
+sudo systemctl daemon-reload
+sudo systemctl enable edu.service
+sudo systemctl start edu.service
+sudo systemctl status edu.service
+6. Открытие порта (Файрвол)
+Если на ALT Linux включен файрвол (например, ufw или iptables), порт 8001 нужно открыть. В ALT Linux часто используется ufw или iptables напрямую .
+
+Если стоит ufw:
+
+bash
+sudo ufw allow 8001/tcp
+Если файрвола нет или ты не уверен, проверь доступность с другого компьютера. Если не открывается — скорее всего, дело в firewall.
+

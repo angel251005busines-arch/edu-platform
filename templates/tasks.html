@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Задания{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Задания</h1>
+    {% if user.role == 'teacher' %}
+    <a href="/teacher/tasks/upload" class="btn">+ Загрузить задание</a>
+    {% endif %}
+</div>
+
+{% if items %}
+<table class="table">
+    <thead>
+        <tr>
+            <th>Название</th>
+            <th>Макс. балл</th>
+            <th>Автор</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in items %}
+        <tr>
+            <td>{{ item.title }}</td>
+            <td>{{ item.max_score }}</td>
+            <td>{{ item.author_name or '—' }}</td>
+                        <td>
+                <a href="/tasks/{{ item.id }}/start" class="btn-small">Начать</a>
+                {% if user.role == 'teacher' %}
+                <form method="post" action="/teacher/tasks/{{ item.id }}/delete" style="display:inline;" onsubmit="return confirm('Удалить задание?');">
+                    <button type="submit" class="btn-small" style="background:#fee; color:#b00; border:none; cursor:pointer;">Удалить</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">Пока нет заданий. {% if user.role == 'teacher' %}Загрузите первое!{% endif %}</p>
+{% endif %}
+{% endblock %}

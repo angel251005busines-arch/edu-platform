@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Регистрация{% endblock %}
+{% block content %}
+<div class="login-box">
+    <h1>Регистрация ученика</h1>
+    
+    {% if error %}
+    <div class="error">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/register">
+        <label>Логин
+            <input type="text" name="login" required autofocus maxlength="50">
+        </label>
+        <label>Пароль
+            <input type="password" name="password" required minlength="4">
+        </label>
+        <label>ФИО
+            <input type="text" name="full_name" required maxlength="100">
+        </label>
+        <label>Класс (например, 8.А)
+            <input type="text" name="class_name" required maxlength="10" placeholder="8.А">
+        </label>
+        <button type="submit">Зарегистрироваться</button>
+    </form>
+    
+    <p style="text-align: center; margin-top: 16px; font-size: 14px;">
+        Уже есть аккаунт? <a href="/login">Войти</a>
+    </p>
+</div>
+{% endblock %}

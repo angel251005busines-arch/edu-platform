@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Управление пользователями{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Управление пользователями</h1>
+</div>
+
+<div class="form" style="margin-bottom: 20px; max-width: 100%;">
+    <h3>Добавить пользователя</h3>
+    <form method="post" action="/teacher/students/add" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
+        <label>Роль 
+            <select name="role" style="padding: 8px; border-radius: 4px; border: 1px solid #ccd;">
+                <option value="student">Ученик</option>
+                <option value="teacher">Учитель</option>
+            </select>
+        </label>
+        <label>Логин <input type="text" name="login" required></label>
+        <label>Пароль <input type="text" name="password" required></label>
+        <label>ФИО <input type="text" name="full_name" required></label>
+        <label>Класс (только для ученика) <input type="text" name="class_name" placeholder="например, 8.1"></label>
+        <button type="submit" class="btn">Добавить</button>
+    </form>
+</div>
+
+{% if students %}
+<table class="table">
+    <thead>
+        <tr>
+            <th>Роль</th>
+            <th>ФИО</th>
+            <th>Логин</th>
+            <th>Класс</th>
+            <th>Действия</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for s in students %}
+        <tr>
+            <td>{{ 'Учитель' if s.role == 'teacher' else 'Ученик' }}</td>
+            <td>{{ s.full_name }}</td>
+            <td>{{ s.login }}</td>
+            <td>{{ s.class_name or '—' }}</td>
+            <td>
+                {% if s.id != user.id %}
+                <form method="post" action="/teacher/students/{{ s.id }}/delete" style="display:inline;" onsubmit="return confirm('Удалить пользователя {{ s.login }}? Все его результаты будут потеряны.');">
+                    <button type="submit" class="btn-small" style="background:#fee; color:#b00; border:1px solid #fcc; cursor:pointer;">Удалить</button>
+                </form>
+                {% else %}
+                <span class="muted">(Это вы)</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">Пользователей пока нет.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ task.title }}{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>{{ task.title }}</h1>
+    <a href="/tasks" class="btn-small">← К заданиям</a>
+</div>
+<p class="muted">
+    Максимальный балл: {{ task.max_score }}
+</p>
+
+<!-- Iframe для задания -->
+<div class="material-frame" style="margin-top: 16px;">
+    <iframe id="task-frame" sandbox="allow-scripts" style="width:100%; height:60vh; border:none;"></iframe>
+</div>
+
+<!-- Блок для вывода статуса -->
+<div id="result-status" class="muted" style="margin-top: 16px;">Загрузка задания...</div>
+
+<script>
+    const taskHtml = {{ task.html_content | tojson | safe }};
+    const token = "{{ attempt.token }}";
+    
+    const iframe = document.getElementById('task-frame');
+    iframe.srcdoc = taskHtml;
+    
+    // Отправляем токен внутрь iframe, когда он загрузится
+    iframe.onload = function() {
+        iframe.contentWindow.postMessage({
+            type: 'init_attempt',
+            token: token
+        }, '*');
+    };
+
+    // Слушаем сообщение от iframe, когда ученик закончит
+    window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'submit_score') {
+            // Отправляем результат на сервер от лица платформы
+            fetch('/api/submit_result', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    token: token,
+                    score: event.data.score,
+                    max_score: event.data.max_score
+                })
+            })
+            .then(r => r.json())
+            .then(d => {
+                console.log('Сервер ответил:', d);
+                document.getElementById('result-status').innerHTML = `<strong>Задание завершено! Ваш балл: ${event.data.score}</strong>`;
+            })
+            .catch(err => console.error('Ошибка отправки:', err));
+        }
+    });
+
+    // Проверяем статус (если ученик просто обновил страницу)
+    const statusDiv = document.getElementById('result-status');
+    const statusInterval = setInterval(async () => {
+        const res = await fetch(`/api/attempt_status/${token}`);
+        const data = await res.json();
+        if (data.status === 'finished') {
+            statusDiv.innerHTML = `<strong>Задание завершено! Ваш балл: ${data.score}</strong>`;
+            clearInterval(statusInterval);
+        }
+    }, 2000);
+</script>
+{% endblock %}

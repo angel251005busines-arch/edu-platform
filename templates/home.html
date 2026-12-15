@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Главная{% endblock %}
+{% block content %}
+<h1>Добро пожаловать, {{ user.full_name or user.login }}!</h1>
+<p>Роль: <strong>{{ 'Учитель' if user.role == 'teacher' else 'Ученик' }}</strong></p>
+
+<div class="cards">
+    <a href="/materials" class="card">
+        <h2>Материалы</h2>
+        <p>Библиотека обучающих материалов.</p>
+    </a>
+    <a href="/tasks" class="card">
+        <h2>Задания</h2>
+        <p>Список доступных заданий.</p>
+    </a>
+    <a href="/rating" class="card">
+        <h2>Рейтинг</h2>
+        <p>Ваши результаты и успеваемость.</p>
+    </a>
+
+    <!-- Вот эта карточка появится только у учителя -->
+    {% if user.role == 'teacher' %}
+    <a href="/teacher/students" class="card" style="border: 1px solid #0a6b5e;">
+        <h2>Пользователи</h2>
+        <p>Добавление пользователей.</p>
+    </a>
+    {% endif %}
+</div>
+{% endblock %}

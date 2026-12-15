@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Edu Platform{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a href="/" class="logo">Edu Platform</a>
+            {% if user %}
+            <nav>
+                <span>{{ user.full_name or user.login }}</span>
+                <span class="role">{{ 'Учитель' if user.role == 'teacher' else 'Ученик' }}</span>
+                <a href="/logout">Выйти</a>
+            </nav>
+            {% endif %}
+        </div>
+    </header>
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

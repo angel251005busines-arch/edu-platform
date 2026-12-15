@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Загрузка материала{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Загрузить материал</h1>
+    <a href="/materials" class="btn-small">← К списку</a>
+</div>
+
+{% if error %}
+<div class="error">{{ error }}</div>
+{% endif %}
+
+<form method="post" action="/teacher/materials/upload" enctype="multipart/form-data" class="form">
+    <label>Название
+        <input type="text" name="title" required maxlength="200">
+    </label>
+    <label>HTML-файл (макс. 2 МБ, UTF-8)
+        <input type="file" name="file" accept=".html,.htm" required>
+    </label>
+    <button type="submit" class="btn">Загрузить</button>
+</form>
+{% endblock %}

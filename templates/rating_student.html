@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Мой рейтинг{% endblock %}
+{% block content %}
+<div class="page-header">
+    <h1>Мой рейтинг</h1>
+</div>
+
+{% if ratings %}
+<table class="table">
+    <thead>
+        <tr>
+            <th>Задание</th>
+            <th>Лучший балл</th>
+            <th>Попыток</th>
+            <th>Последняя попытка</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in ratings %}
+        <tr>
+            <td>{{ r.task_title }}</td>
+            <td>
+                <strong>{{ r.best_score }}</strong> из {{ r.max_score }}
+            </td>
+            <td>{{ r.attempts_count }}</td>
+            <td>{{ r.last_attempt_at[:16] }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">Вы пока не выполнили ни одного задания.</p>
+{% endif %}
+{% endblock %}
