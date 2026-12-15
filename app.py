@@ -4,10 +4,15 @@
 """
 from pathlib import Path
 
-from fastapi import FastAPI, Request, Form, Depends, HTTPException, UploadFile, File
-from fastapi.responses import HTMLResponse, RedirectResponse
+
+import logging
+import sqlite3
+
+from fastapi import FastAPI, Request, Form, Body, HTTPException, UploadFile, File
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
 from tasks import (
@@ -25,12 +30,33 @@ from materials import (
     list_materials, get_material, create_material, delete_material,
 )
 
+
 app = FastAPI(title="Edu Platform")
+logger = logging.getLogger("edu")
 
 # Шаблоны и статика
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """Для HTML-страниц — понятная страница/редирект вместо сырого JSON с detail."""
+    if "text/html" in request.headers.get("accept", ""):
+        if exc.status_code == 401:
+            return RedirectResponse("/login", status_code=303)
+        return templates.TemplateResponse(
+            "error.html",
+            {
+                "request": request,
+                "user": get_current_user(request),
+                "status_code": exc.status_code,
+                "detail": exc.detail,
+            },
+            status_code=exc.status_code,
+        )
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
 
 @app.on_event("startup")
@@ -49,11 +75,15 @@ def home(request: Request):
     return templates.TemplateResponse("home.html", {"request": request, "user": user})
 
 
+
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request):
+def login_page(request: Request, registered: int = 0):
     if get_current_user(request):
         return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse("login.html", {"request": request, "error": None})
+    return templates.TemplateResponse(
+        "login.html",
+        {"request": request, "error": None, "registered": bool(registered)},
+    )
 
 
 @app.post("/login")
@@ -178,7 +208,7 @@ async def material_upload_submit(
 @app.post("/teacher/materials/{material_id}/delete")
 def material_delete(request: Request, material_id: int):
     user = require_teacher(request)
-    delete_material(material_id, user["id"])
+    delete_material(material_id)
     return RedirectResponse("/materials", status_code=303)
 
 # ---------- Задания ----------
@@ -207,7 +237,15 @@ async def task_upload_submit(
     max_score: int = Form(...),
     file: UploadFile = File(...),
 ):
+
     user = require_teacher(request)
+
+    if not 1 <= max_score <= 100:
+        return templates.TemplateResponse(
+            "task_upload.html",
+            {"request": request, "user": user, "error": "Максимальный балл должен быть от 1 до 100"},
+            status_code=400,
+        )
 
     if not file.filename.lower().endswith((".html", ".htm")):
         return templates.TemplateResponse(
@@ -268,34 +306,47 @@ def attempt_view(request: Request, token: str):
     )
 
 
-from fastapi import Body
-from fastapi.responses import JSONResponse
 
 @app.post("/api/submit_result")
 async def submit_result(data: dict = Body(...)):
     """API для приёма результатов от HTML-задания."""
     token = data.get("token")
     score = data.get("score")
-    
+
     if not token or score is None:
         return JSONResponse({"error": "Нужны token и score"}, status_code=400)
-        
+
     attempt = get_attempt_by_token(token)
     if not attempt:
         return JSONResponse({"error": "Неверный токен"}, status_code=404)
-        
+
     if attempt["status"] == "finished":
         return JSONResponse({"status": "already_finished", "message": "Результат уже сохранён"})
 
+    # Балл приходит от клиента, поэтому проверяем тип, конечность и диапазон
+    try:
+        score = float(score)
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "score должен быть числом"}, status_code=400)
+
+    max_score = attempt["task_max_score"] or 0
+    if score != score or not 0 <= score <= max_score:  # score != score отсекает NaN
+        return JSONResponse(
+            {"error": f"score должен быть числом от 0 до {max_score}"},
+            status_code=400,
+        )
+
     # Сохраняем результат
-    finish_attempt(
+    saved = finish_attempt(
         attempt_id=attempt["id"],
         user_id=attempt["user_id"],
         task_id=attempt["task_id"],
-        score=float(score),
-        max_score=attempt["max_score"]
+        score=score,
+        max_score=max_score,
     )
-    
+    if not saved:
+        return JSONResponse({"status": "already_finished", "message": "Результат уже сохранён"})
+
     return {"status": "ok", "message": "Результат сохранён"}
 
 
@@ -330,13 +381,27 @@ def rating_page(request: Request):
 
 # ---------- Управление учениками ----------
 
+
+def _list_users():
+    """Все пользователи для страницы управления (учителя сверху)."""
+    conn = get_db()
+    try:
+        return conn.execute(
+            "SELECT id, login, role, full_name, class_name FROM users "
+            "ORDER BY CASE role WHEN 'teacher' THEN 0 ELSE 1 END, class_name, full_name"
+        ).fetchall()
+    finally:
+        conn.close()
+
+
 @app.get("/teacher/students", response_class=HTMLResponse)
 def teacher_students_page(request: Request):
     user = require_teacher(request)
-    conn = get_db()
-    students = conn.execute("SELECT id, login, full_name, class_name FROM users WHERE role = 'student' ORDER BY class_name, full_name").fetchall()
-    conn.close()
-    return templates.TemplateResponse("teacher_students.html", {"request": request, "user": user, "students": students})
+    return templates.TemplateResponse(
+        "teacher_students.html",
+        {"request": request, "user": user, "students": _list_users(), "error": None},
+    )
+
 
 @app.post("/teacher/students/add")
 def add_student(
@@ -344,26 +409,47 @@ def add_student(
     login: str = Form(...),
     password: str = Form(...),
     full_name: str = Form(...),
-    class_name: str = Form(""), # Для учителей класс не нужен, поэтому по умолчанию пустая строка
-    role: str = Form("student"), # <-- Добавили роль
+    class_name: str = Form(""),
+    role: str = Form("student"),
 ):
-    require_teacher(request)
+    user = require_teacher(request)
     from auth import hash_password
-    conn = get_db()
-    
-    # Если добавляем учителя, класс обнуляем
+
+    login = login.strip()
+    full_name = full_name.strip()
+    class_name = (class_name or "").strip()
+
+    if role not in ("student", "teacher"):
+        role = "student"
     if role == "teacher":
         class_name = None
-        
-    try:
-        conn.execute(
-            "INSERT INTO users (login, password_hash, role, full_name, class_name) VALUES (?, ?, ?, ?, ?)",
-            (login, hash_password(password), role, full_name, class_name)
+
+    error = None
+    if not login or len(login) > 50:
+        error = "Логин не должен быть пустым и не длиннее 50 символов"
+    elif not full_name or len(full_name) > 100:
+        error = "Укажите ФИО (не длиннее 100 символов)"
+    elif len(password) < 4 or len(password.encode("utf-8")) > 72:
+        error = "Пароль должен быть от 4 до 72 символов"
+    else:
+        conn = get_db()
+        try:
+            conn.execute(
+                "INSERT INTO users (login, password_hash, role, full_name, class_name) VALUES (?, ?, ?, ?, ?)",
+                (login, hash_password(password), role, full_name, class_name),
+            )
+            conn.commit()
+        except sqlite3.IntegrityError:
+            error = f"Пользователь с логином «{login}» уже существует"
+        finally:
+            conn.close()
+
+    if error:
+        return templates.TemplateResponse(
+            "teacher_students.html",
+            {"request": request, "user": user, "students": _list_users(), "error": error},
+            status_code=400,
         )
-        conn.commit()
-    except Exception as e:
-        pass # Если логин занят, просто проигнорируем (или можно добавить вывод ошибки)
-    conn.close()
     return RedirectResponse("/teacher/students", status_code=303)
 
 @app.post("/teacher/tasks/{task_id}/delete")
@@ -388,6 +474,7 @@ def register_page(request: Request):
     return templates.TemplateResponse("register.html", {"request": request, "error": None})
 
 
+
 @app.post("/register")
 def register_submit(
     request: Request,
@@ -396,56 +483,97 @@ def register_submit(
     full_name: str = Form(...),
     class_name: str = Form(...),
 ):
-    from auth import hash_password
-    conn = get_db()
-    
-    # Проверяем, не занят ли логин
-    existing = conn.execute("SELECT id FROM users WHERE login = ?", (login,)).fetchone()
-    if existing:
-        conn.close()
+    login = login.strip()
+    full_name = full_name.strip()
+    class_name = class_name.strip()
+
+    error = None
+    if not login or len(login) > 50:
+        error = "Логин не должен быть пустым и не длиннее 50 символов"
+    elif not full_name or len(full_name) > 100:
+        error = "Укажите ФИО (не длиннее 100 символов)"
+    elif not class_name or len(class_name) > 10:
+        error = "Укажите класс (не длиннее 10 символов)"
+    elif len(password) < 4 or len(password.encode("utf-8")) > 72:
+        error = "Пароль должен быть от 4 до 72 символов"
+
+    if error:
         return templates.TemplateResponse(
             "register.html",
-            {"request": request, "error": "Этот логин уже занят. Придумайте другой."},
+            {"request": request, "error": error},
             status_code=400,
         )
 
+    from auth import hash_password
+
+    conn = get_db()
     try:
+        # Проверяем, не занят ли логин
+        existing = conn.execute("SELECT id FROM users WHERE login = ?", (login,)).fetchone()
+        if existing:
+            return templates.TemplateResponse(
+                "register.html",
+                {"request": request, "error": "Этот логин уже занят. Придумайте другой."},
+                status_code=400,
+            )
+
         conn.execute(
             "INSERT INTO users (login, password_hash, role, full_name, class_name) VALUES (?, ?, 'student', ?, ?)",
             (login, hash_password(password), full_name, class_name)
         )
         conn.commit()
-    except Exception as e:
-        conn.close()
+    except sqlite3.IntegrityError:
         return templates.TemplateResponse(
             "register.html",
-            {"request": request, "error": f"Ошибка базы данных: {e}"},
+            {"request": request, "error": "Не удалось создать пользователя: такой логин уже существует"},
+            status_code=400,
+        )
+    except Exception:
+        logger.exception("Ошибка при регистрации пользователя %s", login)
+        return templates.TemplateResponse(
+            "register.html",
+            {"request": request, "error": "Внутренняя ошибка сервера. Попробуйте позже."},
             status_code=500,
         )
+    finally:
+        conn.close()
+
+    # После регистрации отправляем на страницу входа
+    return RedirectResponse("/login?registered=1", status_code=303)
+
 
 @app.post("/teacher/students/{user_id}/delete")
 def delete_student(request: Request, user_id: int):
     user = require_teacher(request)
-    
+
     # Защита: нельзя удалить самого себя
     if user["id"] == user_id:
         raise HTTPException(status_code=400, detail="Нельзя удалить самого себя")
-        
-    conn = get_db()
-    
-    # Удаляем связанные данные (сессии, попытки, рейтинги)
-    conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
-    conn.execute("DELETE FROM ratings WHERE user_id = ?", (user_id,))
-    conn.execute("DELETE FROM attempts WHERE user_id = ?", (user_id,))
-    
-    # Удаляем самого пользователя
-    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
-    conn.commit()
-    conn.close()
-    
-    return RedirectResponse("/teacher/students", status_code=303)
-   
 
-    conn.close()
-    # После регистрации отправляем на страницу входа
-    return RedirectResponse("/login?registered=1", status_code=303)
+    conn = get_db()
+    try:
+        # Контент, созданный этим пользователем: задания удаляем вместе с чужими
+        # попытками и рейтингами по ним, материалы — просто удаляем
+        task_ids = [
+            r["id"] for r in conn.execute(
+                "SELECT id FROM tasks WHERE author_id = ?", (user_id,)
+            )
+        ]
+        for task_id in task_ids:
+            conn.execute("DELETE FROM ratings WHERE task_id = ?", (task_id,))
+            conn.execute("DELETE FROM attempts WHERE task_id = ?", (task_id,))
+            conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+        conn.execute("DELETE FROM materials WHERE author_id = ?", (user_id,))
+
+        # Связанные данные самого пользователя (сессии, попытки, рейтинги)
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM ratings WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM attempts WHERE user_id = ?", (user_id,))
+
+        # Удаляем самого пользователя
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    return RedirectResponse("/teacher/students", status_code=303)

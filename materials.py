@@ -47,14 +47,15 @@ def create_material(title: str, html_content: str, author_id: int) -> int:
     return material_id
 
 
-def delete_material(material_id: int, author_id: int) -> bool:
-    """Удаляет материал, только если автор совпадает. Возвращает True при успехе."""
+def delete_material(material_id: int) -> bool:
+    """Удаляет материал. Возвращает True при успехе.
+
+    Права проверяет вызывающий код (роут доступен только учителю).
+    """
     conn = get_db()
-    cur = conn.execute(
-        "DELETE FROM materials WHERE id = ? AND author_id = ?",
-        (material_id, author_id),
-    )
-    conn.commit()
-    deleted = cur.rowcount > 0
-    conn.close()
-    return deleted
+    try:
+        cur = conn.execute("DELETE FROM materials WHERE id = ?", (material_id,))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()

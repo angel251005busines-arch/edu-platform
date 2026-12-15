@@ -2,10 +2,10 @@
 Авторизация: хэширование паролей, создание/проверка сессий,
 получение текущего пользователя из cookie.
 """
-import secrets
-from datetime import datetime, timedelta, timezone
 
-from fastapi import Request, HTTPException, Depends
+import secrets
+
+from fastapi import Request, HTTPException
 from passlib.context import CryptContext
 
 from db import get_db
@@ -25,17 +25,23 @@ def verify_password(password: str, password_hash: str) -> bool:
     return pwd_context.verify(password, password_hash)
 
 
+
 def create_session(user_id: int) -> str:
     """Создаёт сессию в БД, возвращает токен."""
     token = secrets.token_urlsafe(32)  # 32 случайных байта -> строка
-    expires = (datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)).isoformat()
     conn = get_db()
-    conn.execute(
-        "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
-        (token, user_id, expires),
-    )
-    conn.commit()
-    conn.close()
+    try:
+        # Заодно чистим просроченные сессии, чтобы таблица не разрасталась
+        conn.execute("DELETE FROM sessions WHERE expires_at <= datetime('now')")
+        # Срок храним в том же формате, что и datetime('now') в SQLite:
+        # иначе строковое сравнение в get_user_by_token работает неверно
+        conn.execute(
+            "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, datetime('now', ?))",
+            (token, user_id, f"+{SESSION_TTL_DAYS} days"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
     return token
 
 

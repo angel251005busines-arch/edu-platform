@@ -48,7 +48,11 @@
             .then(r => r.json())
             .then(d => {
                 console.log('Сервер ответил:', d);
-                document.getElementById('result-status').innerHTML = `<strong>Задание завершено! Ваш балл: ${event.data.score}</strong>`;
+                if (d.error) {
+                    document.getElementById('result-status').textContent = 'Ошибка: ' + d.error;
+                    return;
+                }
+                document.getElementById('result-status').textContent = 'Задание завершено! Ваш балл: ' + event.data.score;
             })
             .catch(err => console.error('Ошибка отправки:', err));
         }
@@ -60,7 +64,7 @@
         const res = await fetch(`/api/attempt_status/${token}`);
         const data = await res.json();
         if (data.status === 'finished') {
-            statusDiv.innerHTML = `<strong>Задание завершено! Ваш балл: ${data.score}</strong>`;
+            statusDiv.textContent = 'Задание завершено! Ваш балл: ' + data.score;
             clearInterval(statusInterval);
         }
     }, 2000);

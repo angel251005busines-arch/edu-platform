@@ -87,6 +87,14 @@ main { padding: 24px 0; }
     margin-bottom: 12px;
     font-size: 14px;
 }
+.success {
+    background: #e8f7ee;
+    color: #1b6b3a;
+    padding: 8px;
+    border-radius: 4px;
+    margin-bottom: 12px;
+    font-size: 14px;
+}
 
 .cards {
     display: grid;

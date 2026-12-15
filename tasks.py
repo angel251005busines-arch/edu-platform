@@ -48,26 +48,28 @@ def create_task(title: str, html_content: str, max_score: int, author_id: int) -
     return task_id
 
 
+
 def create_attempt(user_id: int, task_id: int) -> dict:
     """Создаёт попытку, возвращает её данные (включая токен)."""
     token = secrets.token_urlsafe(32)
     conn = get_db()
-    cur = conn.execute(
-        "INSERT INTO attempts (user_id, task_id, token) VALUES (?, ?, ?)",
-        (user_id, task_id, token),
-    )
-    conn.commit()
-    attempt_id = cur.lastrowid
-    
-    # Достаём задание, чтобы знать max_score
-    task = conn.execute("SELECT max_score FROM tasks WHERE id = ?", (task_id,)).fetchone()
-    
-    conn.close()
+    try:
+        # Достаём задание, чтобы знать max_score и сохранить его в попытку
+        task = conn.execute("SELECT max_score FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        max_score = task["max_score"] if task else 0
+        cur = conn.execute(
+            "INSERT INTO attempts (user_id, task_id, token, max_score) VALUES (?, ?, ?, ?)",
+            (user_id, task_id, token, max_score),
+        )
+        conn.commit()
+        attempt_id = cur.lastrowid
+    finally:
+        conn.close()
     return {
         "id": attempt_id,
         "token": token,
         "task_id": task_id,
-        "max_score": task["max_score"] if task else 0
+        "max_score": max_score,
     }
 
 
@@ -75,7 +77,8 @@ def get_attempt_by_token(token: str):
     """Ищет попытку по токену."""
     conn = get_db()
     row = conn.execute("""
-        SELECT a.*, t.title as task_title 
+
+        SELECT a.*, t.title as task_title, t.max_score as task_max_score
         FROM attempts a
         JOIN tasks t ON t.id = a.task_id
         WHERE a.token = ?
@@ -84,39 +87,51 @@ def get_attempt_by_token(token: str):
     return row
 
 
-def finish_attempt(attempt_id: int, user_id: int, task_id: int, score: float, max_score: int):
-    """Сохраняет результат попытки и обновляет рейтинг."""
+
+def finish_attempt(attempt_id: int, user_id: int, task_id: int, score: float, max_score: int) -> bool:
+    """Сохраняет результат попытки и обновляет рейтинг.
+
+    Возвращает False, если попытка уже была завершена ранее (повторная отправка).
+    """
     conn = get_db()
-    
-    # 1. Обновляем попытку
-    conn.execute("""
-        UPDATE attempts 
-        SET finished_at = datetime('now'), score = ?, max_score = ?, status = 'finished'
-        WHERE id = ? AND status = 'in_progress'
-    """, (score, max_score, attempt_id))
-    
-    # 2. Обновляем рейтинг (если попытка уже была - берем лучший балл)
-    existing = conn.execute(
-        "SELECT id, best_score, attempts_count FROM ratings WHERE user_id = ? AND task_id = ?",
-        (user_id, task_id)
-    ).fetchone()
-    
-    if existing:
-        new_best = max(existing["best_score"] or 0, score)
-        new_count = (existing["attempts_count"] or 0) + 1
-        conn.execute("""
-            UPDATE ratings 
-            SET best_score = ?, attempts_count = ?, last_attempt_at = datetime('now')
-            WHERE id = ?
-        """, (new_best, new_count, existing["id"]))
-    else:
-        conn.execute("""
-            INSERT INTO ratings (user_id, task_id, best_score, attempts_count, last_attempt_at)
-            VALUES (?, ?, ?, 1, datetime('now'))
-        """, (user_id, task_id, score))
-        
-    conn.commit()
-    conn.close()
+    try:
+        cur = conn.execute("""
+            UPDATE attempts
+            SET finished_at = datetime('now'), score = ?, max_score = ?, status = 'finished'
+            WHERE id = ? AND status = 'in_progress'
+        """, (score, max_score, attempt_id))
+
+        # Попытку уже закрыли другим запросом — рейтинг не трогаем
+        if cur.rowcount == 0:
+            conn.rollback()
+            return False
+
+        # 2. Обновляем рейтинг (если попытка уже была — берём лучший балл)
+        existing = conn.execute(
+            "SELECT id, best_score, attempts_count FROM ratings WHERE user_id = ? AND task_id = ?",
+            (user_id, task_id)
+        ).fetchone()
+
+        if existing:
+            new_best = max(existing["best_score"] or 0, score)
+            if max_score:
+                new_best = min(new_best, max_score)
+            new_count = (existing["attempts_count"] or 0) + 1
+            conn.execute("""
+                UPDATE ratings
+                SET best_score = ?, attempts_count = ?, last_attempt_at = datetime('now')
+                WHERE id = ?
+            """, (new_best, new_count, existing["id"]))
+        else:
+            conn.execute("""
+                INSERT INTO ratings (user_id, task_id, best_score, attempts_count, last_attempt_at)
+                VALUES (?, ?, ?, 1, datetime('now'))
+            """, (user_id, task_id, score))
+
+        conn.commit()
+        return True
+    finally:
+        conn.close()
 
 def get_student_rating(user_id: int):
     """Возвращает рейтинг конкретного ученика по всем заданиям."""

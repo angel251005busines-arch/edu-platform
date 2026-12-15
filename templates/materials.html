@@ -24,12 +24,11 @@
             <td><a href="/materials/{{ item.id }}">{{ item.title }}</a></td>
             <td>{{ item.author_name or '—' }}</td>
             <td>{{ item.created_at[:16] }}</td>
-            <td><a href="/materials/{{ item.id }}" class="btn-small">Открыть</a></td>
-                        <td>
-                <a href="/tasks/{{ item.id }}/start" class="btn-small">Начать</a>
+            <td>
+                <a href="/materials/{{ item.id }}" class="btn-small">Открыть</a>
                 {% if user.role == 'teacher' %}
-                <form method="post" action="/teacher/tasks/{{ item.id }}/delete" style="display:inline;" onsubmit="return confirm('Удалить задание?');">
-                    <button type="submit" class="btn-small" style="background:#fee; color:#b00; border:none; cursor:pointer;">Удалить</button>
+                <form method="post" action="/teacher/materials/{{ item.id }}/delete" style="display:inline;" onsubmit="return confirm('Удалить материал?');">
+                    <button type="submit" class="btn-small" style="background:#fee; color:#b00; border:1px solid #fcc; cursor:pointer;">Удалить</button>
                 </form>
                 {% endif %}
             </td>
